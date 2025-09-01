@@ -1,0 +1,33 @@
+---
+- name: Ensure apt cache is updated
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo apt-get update -y"
+  delegate_to: localhost
+
+
+- name: Create application group
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo groupadd -f {{ app_group }}"
+  delegate_to: localhost
+
+- name: Create application user
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="id -u {{ app_user }} || sudo useradd -m -d {{ app_home }} -s /bin/bash -g {{ app_group }} {{ app_user }}"
+  delegate_to: localhost
+
+- name: Ensure application directory exists
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo mkdir -p {{ app_home }} && sudo chown {{ app_user }}:{{ app_group }} {{ app_home }} && sudo chmod 0750 {{ app_home }}"
+  delegate_to: localhost

@@ -1,0 +1,75 @@
+---
+- name: Install Nginx
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo apt-get install -y nginx"
+  delegate_to: localhost
+
+- name: Ensure Nginx is enabled and started
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo systemctl enable nginx && sudo systemctl start nginx"
+  delegate_to: localhost
+
+- name: Render Nginx app server block template localmente
+  template:
+    src: nginx_app.conf.j2
+    dest: /tmp/nginx_app.conf
+
+- name: Copiar Nginx app server block para VM
+  shell: |
+    gcloud compute scp /tmp/nginx_app.conf {{ inventory_hostname }}:/tmp/nginx_app.conf \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }}
+  delegate_to: localhost
+
+- name: Mover Nginx app server block para sites-available
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo mv /tmp/nginx_app.conf /etc/nginx/sites-available/my-app && sudo chown root:root /etc/nginx/sites-available/my-app && sudo chmod 0644 /etc/nginx/sites-available/my-app"
+  delegate_to: localhost
+
+- name: Enable/Disable Nginx app server block
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="if [ '{{ nginx_placeholder_enabled }}' = 'True' ] || [ '{{ nginx_placeholder_enabled }}' = 'true' ]; then sudo ln -sf /etc/nginx/sites-available/my-app /etc/nginx/sites-enabled/my-app; else sudo rm -f /etc/nginx/sites-enabled/my-app; fi"
+  delegate_to: localhost
+
+- name: Remove default Nginx site
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo rm -f /etc/nginx/sites-enabled/default"
+  delegate_to: localhost
+
+- name: Ensure Nginx config is valid
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo nginx -t"
+  register: nginx_test
+  changed_when: false
+  delegate_to: localhost
+
+- name: Fail if Nginx config is invalid
+  fail:
+    msg: "Nginx configuration test failed: {{ nginx_test.stderr }}"
+  when: nginx_test.rc != 0
+
+- name: Reload nginx
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo systemctl reload nginx"
+  delegate_to: localhost

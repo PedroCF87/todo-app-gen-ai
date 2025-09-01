@@ -1,0 +1,11 @@
+# Google Cloud credentials (NUNCA versionar)
+your-service-account.json
+
+# Terraform state files (contain sensitive data)
+*.tfstate
+*.tfstate.backup
+*.tfstate.*
+
+# Terraform lock files (auto-generated)
+.terraform/
+.terraform.lock.hcl

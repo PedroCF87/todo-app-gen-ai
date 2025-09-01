@@ -1,0 +1,41 @@
+---
+- name: Add NodeSource APT repository key (modo não interativo)
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="curl -fsSL https://deb.nodesource.com/gpgkey/nodesource.gpg.key | gpg --dearmor | sudo tee /usr/share/keyrings/nodesource.gpg > /dev/null"
+  delegate_to: localhost
+
+
+- name: Add Node.js repository (Ubuntu 22.04)
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="echo 'deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_{{ nodejs_version }} nodistro main' | sudo tee /etc/apt/sources.list.d/nodesource.list"
+  delegate_to: localhost
+
+- name: Install Node.js
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo apt-get install -y nodejs"
+  delegate_to: localhost
+
+- name: Install PM2 globally
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo npm install -g pm2@{{ pm2_version }}"
+  delegate_to: localhost
+
+- name: Ensure PM2 startup for systemd
+  shell: |
+    gcloud compute ssh {{ inventory_hostname }} \
+      --zone={{ gcp_zone }} \
+      --project={{ gcp_project }} \
+      --command="sudo -u {{ app_user }} pm2 startup systemd -u {{ app_user }} --hp {{ app_home }}"
+  delegate_to: localhost

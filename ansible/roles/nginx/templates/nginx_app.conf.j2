@@ -1,0 +1,32 @@
+server {
+    listen 80;
+    server_name {{ nginx_app_server_name }};
+    root {{ nginx_app_root }};
+    access_log /var/log/nginx/my-app.access.log;
+    error_log /var/log/nginx/my-app.error.log;
+
+    location / {
+        proxy_pass http://localhost:{{ nginx_app_port }};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }
+
+    # Security headers
+    add_header X-Frame-Options "DENY";
+    add_header X-Content-Type-Options "nosniff";
+    add_header X-XSS-Protection "1; mode=block";
+    add_header Referrer-Policy "origin-when-cross-origin";
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; object-src 'none';";
+
+    # Gzip compression
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript;
+
+    # SSL placeholder (Certbot ready)
+    # listen 443 ssl;
+    # ssl_certificate /etc/letsencrypt/live/{{ nginx_app_server_name }}/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/{{ nginx_app_server_name }}/privkey.pem;
+}

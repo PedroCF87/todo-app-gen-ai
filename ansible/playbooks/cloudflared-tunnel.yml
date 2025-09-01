@@ -1,0 +1,134 @@
+---
+- name: "🌐 Configure Cloudflare Tunnel for Next.js App"
+  hosts: todo_app
+  become: yes
+  gather_facts: yes
+
+  vars:
+    cloudflared_deb_url: "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb"
+    cloudflared_bin: "/usr/local/bin/cloudflared"
+    tunnel_dir: "/etc/cloudflared"
+    tunnel_config: "/etc/cloudflared/config.yml"
+    tunnel_creds: "/etc/cloudflared/tunnel.json"
+    tunnel_service: "cloudflared"
+    jwt_token: "YOUR_CLOUDFLARE_TUNNEL_JWT_TOKEN"
+    public_hostname: "your-domain.example.com"
+
+  tasks:
+    - name: "Install dependencies"
+      apt:
+        name: [curl, jq]
+        state: present
+        update_cache: yes
+
+
+    - name: "Remove any old cloudflared .deb (garantia de download limpo)"
+      file:
+        path: "/tmp/cloudflared.deb"
+        state: absent
+
+    - name: "Download cloudflared .deb"
+      get_url:
+        url: "{{ cloudflared_deb_url }}"
+        dest: "/tmp/cloudflared.deb"
+        mode: '0644'
+        force: yes
+
+    - name: "Install cloudflared"
+      apt:
+        deb: "/tmp/cloudflared.deb"
+        state: present
+
+    - name: "Ensure cloudflared is installed"
+      command: "{{ cloudflared_bin }} --version"
+      register: cloudflared_version
+      changed_when: false
+      failed_when: cloudflared_version.rc != 0
+
+    - name: "Create cloudflared config directory"
+      file:
+        path: "{{ tunnel_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+
+    - name: "Decode JWT and create tunnel credentials"
+      copy:
+        content: "{{ jwt_token | b64decode }}"
+        dest: "{{ tunnel_creds }}"
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: "Read tunnel credentials as root"
+      slurp:
+        src: "{{ tunnel_creds }}"
+      register: tunnel_creds_content
+
+    - name: "Extract tunnel ID from credentials"
+      set_fact:
+        tunnel_id: "{{ (tunnel_creds_content.content | b64decode | from_json).t }}"
+
+    - name: "Create cloudflared config.yml"
+      copy:
+        dest: "{{ tunnel_config }}"
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          tunnel: {{ tunnel_id }}
+          credentials-file: {{ tunnel_creds }}
+
+          ingress:
+            - hostname: {{ public_hostname }}
+              service: http://localhost:3000
+            - service: http_status:404
+
+    - name: "Install and enable cloudflared service"
+      command: "{{ cloudflared_bin }} service install"
+      args:
+        creates: "/etc/systemd/system/cloudflared.service"
+
+    - name: "Enable and start cloudflared"
+      systemd:
+        name: "{{ tunnel_service }}"
+        enabled: yes
+        state: restarted
+        daemon_reload: yes
+
+    - name: "Wait for cloudflared to be active"
+      systemd:
+        name: "{{ tunnel_service }}"
+        state: started
+      register: tunnel_service_status
+      until: tunnel_service_status.status.ActiveState == "active"
+      retries: 5
+      delay: 3
+
+    - name: "Check cloudflared service status"
+      command: "systemctl status {{ tunnel_service }} --no-pager"
+      register: cloudflared_status
+      failed_when: "'active (running)' not in cloudflared_status.stdout"
+
+    - name: "Show cloudflared status"
+      debug:
+        msg: |
+          ✅ Cloudflare Tunnel is running!
+          - Service: {{ tunnel_service }}
+          - Config: {{ tunnel_config }}
+          - Credentials: {{ tunnel_creds }}
+          - Public Hostname: {{ public_hostname }}
+
+    - name: "Show useful commands"
+      debug:
+        msg: |
+          # Check tunnel logs:
+          sudo journalctl -u cloudflared -f
+
+          # Check tunnel status:
+          sudo systemctl status cloudflared
+
+          # Reload tunnel config:
+          sudo systemctl reload cloudflared

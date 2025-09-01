@@ -1,0 +1,14 @@
+---
+
+- block:
+    - name: Update SSHD config for root login
+      shell: |
+        gcloud compute ssh {{ inventory_hostname }} \
+          --zone={{ gcp_zone }} \
+          --project={{ gcp_project }} \
+          --command="sudo sed -i 's/^PermitRootLogin.*/PermitRootLogin {{ ssh_permit_root_login }}/' /etc/ssh/sshd_config || echo 'PermitRootLogin {{ ssh_permit_root_login }}' | sudo tee -a /etc/ssh/sshd_config && sudo systemctl reload sshd"
+      delegate_to: localhost
+
+  rescue:
+    - debug:
+        msg: "Failed to harden SSH configuration."
